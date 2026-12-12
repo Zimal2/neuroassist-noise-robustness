@@ -85,6 +85,22 @@ The authors' code processes the two classes differently: **normal windows are ba
 - Recomputing the classical features exactly as the authors do (2–45 Hz instead of 1–45 Hz) changes their scores by less than 0.01, so our higher classical numbers are not caused by our filter choice.
 - Limits: only Morlet was retrained with even cleaning for the CNNs, and each result is a single run.
 
+## EEG with detected events
+
+What the model does on real recordings: each figure shows 20 s of a test recording (19 channels), with the neurologists' annotations as **shaded areas** and the model's predictions as **coloured bars under each trace**. Model: GoogLeNet, Morlet, from the even-cleaning rerun (test accuracy 0.721). Built by `repro/make_eeg_overlays.py`.
+
+**0000851, slow waves (82% of windows agree):** the model finds the frontal slow-wave bursts at 43–47 s and 56–62 s, but labels part of them as spikes, and adds a few false alarms on T5, T6 and O2.
+
+![EEG 0000851 with annotated and predicted events](results/figures/eeg_overlay_0000851.png)
+
+**0000893, spikes and sharp waves (50% agree):** dense spike activity on almost every channel; the model marks most of it as abnormal, but misses some channels and calls some windows slow waves.
+
+![EEG 0000893 with annotated and predicted events](results/figures/eeg_overlay_0000893.png)
+
+**0000993, continuous slowing (21% agree):** the model flags nearly every window as abnormal, which is right, but mostly as spikes rather than slow waves, the confusion seen in the test scores (SW recall 0.61 for this model).
+
+![EEG 0000993 with annotated and predicted events](results/figures/eeg_overlay_0000993.png)
+
 ## Why our numbers differ from the paper
 
 Likely reasons, none tested separately:
@@ -107,6 +123,7 @@ python -m venv .venv && .venv/bin/pip install mne pywavelets scikit-learn pandas
 .venv/bin/python -I repro/step4_rerun.py --jobs 6       # follow-up feature sets and even-cleaning images
 .venv/bin/python -I repro/make_figures.py               # result figures in results/figures/
 .venv/bin/python -I repro/make_examples.py              # example scalogram figures
+.venv/bin/python -I repro/make_eeg_overlays.py 0000851.edf 0000893.edf 0000993.edf   # EEG with detected events (GPU)
 ```
 
 Extraction and SVM training take hours; the CNNs take about a day on one RTX 4090. More detail: [REPRODUCTION_NOTES.md](REPRODUCTION_NOTES.md) and the [Word report](NeuroAssist_reproduction_report.docx).
