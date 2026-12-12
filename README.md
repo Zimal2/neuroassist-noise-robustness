@@ -13,6 +13,10 @@ Python Capstone (Track A): reproduce and extend
 |---|---|
 | `PROPOSAL.md` | One-page project proposal |
 | `docs/` | Benchmark paper PDF and venue-rank evidence |
+| `repro/` | Reproduction pipeline: a port of the authors' code (`step1_extract.py` images and features, `step2_ml.py` classical models, `step3_dl.py` CNNs, `step4_rerun.py` follow-up reruns) |
+| `results/` | Test results (JSON) for all 24 models, plus the follow-up reruns (`rerun_ml_exact/`, `rerun_ml_sym/`, `rerun_cnn_sym/`) |
+| `REPRODUCTION_NOTES.md` | Reproduction notes: deviations, dataset differences, results |
+| `NeuroAssist_reproduction_report.docx` | Reproduction report (built by `repro/make_report.js`) |
 
 ## Data
 

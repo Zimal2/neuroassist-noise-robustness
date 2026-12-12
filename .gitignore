@@ -19,3 +19,13 @@ venv/
 .env
 .DS_Store
 Thumbs.db
+
+# Reproduction outputs (tens of GB: images, features, models); summaries are in results/
+work/
+work_*/
+# Report builder dependencies
+repro/node/node_modules/
+# Authors' repository, cloned separately
+code/
+# Local copy of the paper (the tracked copy is docs/)
+/NeuroAssist-Open-Source-Automatic-Event-Detection-in-Scalp-EEG.pdf
