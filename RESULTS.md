@@ -30,6 +30,20 @@ on the NMT-Events dataset, and tests one weakness we found in its preprocessing.
 
 Our split also differs from the authors' `data_split.csv` in 17 recordings: 14 normal recordings with a blank age in ours (invalid ages in theirs), `0000725` missing from ours, `0000037` abnormal in ours and normal in theirs, and `0000577` in our test set but their training set.
 
+## Output images
+
+The pipeline turns every selected 2-second window on one channel into a **scalogram**: a 192×192 PNG of its continuous wavelet transform (x = time, y = wavelet scale 1–23, fast at the top and slow at the bottom; colour = coefficient value, nipy_spectral colour map). The CNNs are trained on these images.
+
+- **1,786,258 images** in total (about 20 GB): roughly 450,000 per wavelet, split into train, valid and test folders by class (Normal, Slow Waves, Spike and Sharp Waves).
+- **449,944 more** Morlet images for the even-cleaning rerun, with the abnormal windows redrawn from the cleaned signal.
+- The images are too large for GitHub, so they are not in this repository; `repro/step1_extract.py` regenerates them.
+
+![Example scalograms per wavelet and class](results/figures/scalogram_examples.png)
+
+Slow waves show up as large, low-frequency blobs at the bottom; spikes as sharp, narrow ridges. The rerun redraws abnormal windows from the cleaned signal, which changes how they look:
+
+![Same spike window, raw vs cleaned](results/figures/ssw_raw_vs_cleaned.png)
+
 ## Results
 
 ![Test accuracy: our reproduction vs the paper](results/figures/accuracy_vs_paper.png)
@@ -91,7 +105,8 @@ python -m venv .venv && .venv/bin/pip install mne pywavelets scikit-learn pandas
 .venv/bin/python -I repro/step2_ml.py                   # Decision Tree, Random Forest, SVM
 .venv/bin/python -I repro/step3_dl.py                   # VGG16, GoogLeNet, EfficientNetB1 (GPU)
 .venv/bin/python -I repro/step4_rerun.py --jobs 6       # follow-up feature sets and even-cleaning images
-.venv/bin/python -I repro/make_figures.py               # figures in results/figures/
+.venv/bin/python -I repro/make_figures.py               # result figures in results/figures/
+.venv/bin/python -I repro/make_examples.py              # example scalogram figures
 ```
 
 Extraction and SVM training take hours; the CNNs take about a day on one RTX 4090. More detail: [REPRODUCTION_NOTES.md](REPRODUCTION_NOTES.md) and the [Word report](NeuroAssist_reproduction_report.docx).
