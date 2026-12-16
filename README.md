@@ -19,6 +19,8 @@ Python Capstone (Track A): reproduce and extend
 
 Full write-up with figures: **[RESULTS.md](RESULTS.md)** (the paper in brief, dataset issues resolved, all scores, key finding, EEG examples).
 
+Slides (9, reproduction + EEG-YOLO next step): **[PDF](presentation/NeuroAssist_EEG-YOLO_Zimal_Fatima.pdf)** · [PowerPoint](presentation/NeuroAssist_EEG-YOLO_Zimal_Fatima.pptx)
+
 - Reproduced all 24 models (3 classical + 3 CNNs × 4 wavelets) on 887 NMT-Events recordings; window counts within 1–5% of the paper.
 - **Proposal target, Random Forest + Mexican Hat: 0.787 accuracy, 0.766 macro F1** (paper: 0.732, 0.667).
 - CNNs match the paper within 0.024 on average; the best model is VGG16 + Morlet (0.831; paper 0.792).
@@ -72,6 +74,7 @@ Midnight-crossing recordings (negative event times) and clock mismatches between
 | `repro/` | Reproduction pipeline: a port of the authors' code (`step1_extract.py` images and features, `step2_ml.py` classical models, `step3_dl.py` CNNs, `step4_rerun.py` follow-up reruns) |
 | `results/` | Test results (JSON) for all 24 models, plus the follow-up reruns (`rerun_ml_exact/`, `rerun_ml_sym/`, `rerun_cnn_sym/`) |
 | `RESULTS.md` | Results write-up: paper summary, dataset fixes, scores, figures |
+| `presentation/` | Slide deck as PDF and PowerPoint |
 | `results/figures/` | Figures used in RESULTS.md and this README (built by `repro/make_figures.py`, `make_examples.py`, `make_eeg_overlays.py`) |
 | `REPRODUCTION_NOTES.md` | Reproduction notes: deviations, dataset differences, results |
 | `NeuroAssist_reproduction_report.docx` | Reproduction report (built by `repro/make_report.js`) |
