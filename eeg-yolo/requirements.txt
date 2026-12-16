@@ -1,0 +1,12 @@
+matplotlib==3.11.2
+mne==1.12.1
+numpy==2.5.2
+opencv-python-headless==5.1.0.95
+pandas==3.0.5
+pillow==13.0.0
+PyYAML==6.0.4
+scikit-learn==1.9.1
+scipy==1.18.0
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+ultralytics==8.4.124

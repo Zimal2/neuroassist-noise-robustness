@@ -4,7 +4,7 @@ Python Capstone (Track A): reproduce and extend
 **"NeuroAssist: Open-Source Automatic Event Detection in Scalp EEG"** (IEEE Access, 2024, [doi:10.1109/ACCESS.2024.3492673](https://doi.org/10.1109/ACCESS.2024.3492673)).
 
 - **Reproduce:** Table 3, Random Forest + Mexican Hat wavelet (accuracy 0.732, macro F1 0.667)
-- **Extend:** test robustness to Gaussian noise at SNR 20 / 10 / 5 / 0 dB
+- **Extend:** EEG-YOLO, detecting each EEG event as a box in time × channels with YOLOv8s, tested on outside data (TUEV). Code and results: **[eeg-yolo/](eeg-yolo/)**
 - **Proposal:** [PROPOSAL.md](PROPOSAL.md)
 
 ## Status
@@ -13,7 +13,7 @@ Python Capstone (Track A): reproduce and extend
 |---|---|
 | Reproduce the paper (all 24 models) | Done |
 | Follow-up: fair preprocessing test | Done |
-| Extension: Gaussian-noise robustness (SNR 20 / 10 / 5 / 0 dB) | Not started |
+| Extension: EEG-YOLO event boxes ([eeg-yolo/](eeg-yolo/)), replaces the proposal's noise study | Done: event F1 0.616, window F1 0.926 (NMT, 5-fold); TUEV event F1 0.20 → 0.59 |
 
 ## Results at a glance
 
@@ -78,6 +78,7 @@ Midnight-crossing recordings (negative event times) and clock mismatches between
 | `results/figures/` | Figures used in RESULTS.md and this README (built by `repro/make_figures.py`, `make_examples.py`, `make_eeg_overlays.py`) |
 | `REPRODUCTION_NOTES.md` | Reproduction notes: deviations, dataset differences, results |
 | `NeuroAssist_reproduction_report.docx` | Reproduction report (built by `repro/make_report.js`) |
+| `eeg-yolo/` | Extension: EEG-YOLO code (`scripts/`, `runners/`), results tables and example images; see its README |
 
 ## Data
 
