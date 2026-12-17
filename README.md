@@ -96,8 +96,5 @@ Authors' reference implementation: <https://github.com/dll-ncai/Localization-of-
 
 Kaggle target: 2 public notebooks with clear write-ups (sources also in [kaggle/](kaggle/)).
 
-1. [Kaggle notebook 1](https://www.kaggle.com/code/zimalf446/notebook2b6dc7595d)
-2. [Kaggle notebook 2](https://www.kaggle.com/code/zimalf446/notebookff9d298215)
-
-- **EEG wavelet scalograms (NeuroAssist method):** CWT with 4 wavelets plus a Random Forest on PhysioNet EEG, eyes open vs closed.
-- **EEG-YOLO blink detection:** EEG drawn as images, YOLOv8n boxes for eye blinks, scored with event F1.
+1. [EEG Wavelet Scalograms (NeuroAssist method)](https://www.kaggle.com/code/zimalf446/eeg-wavelet-scalograms-neuroassist-method): CWT with 4 wavelets plus a Random Forest on PhysioNet EEG, eyes open vs closed.
+2. [EEG-YOLO: Eye-Blink Detection with YOLOv8](https://www.kaggle.com/code/zimalf446/eeg-yolo-eye-blink-detection-with-yolov8): EEG drawn as images, YOLOv8n boxes for eye blinks, scored with event F1.
