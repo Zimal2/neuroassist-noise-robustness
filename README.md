@@ -1,11 +1,14 @@
-# Noise Robustness of NeuroAssist EEG Event Localisation
+# NeuroAssist Reproduction and EEG-YOLO: from Window Labels to Event Boxes
+
+> The repository name (`neuroassist-noise-robustness`) comes from the original proposal. The planned noise-robustness study was replaced by the EEG-YOLO extension; see [PROPOSAL.md, Section 6](PROPOSAL.md#6-update-december-2026-change-of-extension).
 
 Python Capstone (Track A): reproduce and extend
 **"NeuroAssist: Open-Source Automatic Event Detection in Scalp EEG"** (IEEE Access, 2024, [doi:10.1109/ACCESS.2024.3492673](https://doi.org/10.1109/ACCESS.2024.3492673)).
 
 - **Reproduce:** Table 3, Random Forest + Mexican Hat wavelet (accuracy 0.732, macro F1 0.667)
 - **Extend:** EEG-YOLO, detecting each EEG event as a box in time × channels with YOLOv8s, tested on outside data (TUEV). Code and results: **[eeg-yolo/](eeg-yolo/)**
-- **Proposal:** [PROPOSAL.md](PROPOSAL.md)
+- **Paper:** [paper/](paper/) (IEEE LaTeX source `main.tex` with figures, plus a Word copy `EEG-YOLO_paper.docx`)
+- **Proposal:** [PROPOSAL.md](PROPOSAL.md) (original plan, plus a December update on the change of extension)
 
 ## Status
 

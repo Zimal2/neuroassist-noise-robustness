@@ -1,0 +1,249 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{EEG-YOLO: Reproducing NeuroAssist and Extending\\ Scalp-EEG Event Detection from Window Labels\\ to Event Boxes}
+
+\author{\IEEEauthorblockN{Zimal Fatima}
+\IEEEauthorblockA{MS Artificial Intelligence, SEECS\\
+National University of Sciences and Technology (NUST), Islamabad, Pakistan}}
+
+\maketitle
+
+\begin{abstract}
+NeuroAssist (IEEE Access, 2024) labels every 2-second window of every scalp-EEG channel as normal, slow wave, or spike and sharp wave, using wavelet scalograms with convolutional neural networks (CNNs) and classical classifiers. We first reproduce its main result on the NMT-Events dataset with all 24 model and wavelet combinations. Our target, a Random Forest on Mexican Hat features, reaches 0.787 test accuracy and 0.766 macro F1 against the reported 0.732 and 0.667, and the CNNs match the paper to within 0.024 on average. We then extend the task from window labels to event boxes: each 4-second, 21-channel window is drawn as a $640\times640$ image and a YOLOv8s detector draws one box per event, whose horizontal extent gives the start and end time and whose vertical extent gives the channels involved. On 5,456 NMT recordings with recording-wise 5-fold cross-validation, hard-negative mining, added outside training data and a two-model ensemble raise event F1 from 0.581 to 0.616 and window F1 from 0.889 to 0.926. On 80 held-out recordings from a different hospital (TUH EEG Events), Epileptiform event F1 is 0.26 for the baseline and 0.20 for the hard-negative model, and rises to 0.59 once that corpus's training half is added. Hard negatives give the largest single gain, a small amount of outside data is enough to make the detector transfer, and a neurologist re-read shows that the model finds events missing from the original labels (11 of 14 neurologist-marked events found, against 8 in the labels).
+\end{abstract}
+
+\begin{IEEEkeywords}
+EEG, event detection, object detection, YOLO, reproducibility, epileptiform discharges
+\end{IEEEkeywords}
+
+\section{Introduction}
+Scalp electroencephalography (EEG) is the main test for epilepsy and many other brain disorders, but it is read by eye, page by page, by a small number of trained neurologists \cite{beniczky2026}. Visual reading is also limited by low agreement between experts \cite{beniczky2026}, and recordings now last hours to days. Automated tools are therefore needed, and to be useful in the clinic they must show \emph{where} an abnormality is, not only whether a recording is abnormal \cite{alqarni2024}.
+
+NeuroAssist \cite{alqarni2024} is an open-source step in this direction. It releases the NMT-Events dataset, a subset of the NMT scalp-EEG corpus \cite{khan2022nmt} with event-level annotations, and classifies each 2-second window of each channel into three classes. This localises events coarsely, but a window label still does not give an event's start, end and channel extent, which is what a neurologist reports. NeuroAssist is also trained and tested on one hospital's data.
+
+This paper has two parts. First, we reproduce NeuroAssist's main result (Table 3 of \cite{alqarni2024}) with our own Python pipeline. Second, we extend it with one clear change: we replace the window classifier with an object detector that finds each event as a box in time and channels, and we test it on data from another hospital. Our research question is: \emph{can one object detector find each EEG event, with its start, end and channels, and still work on data from a hospital it never saw?}
+
+Our contributions are:
+\begin{itemize}
+\item a full reproduction of NeuroAssist's 24 model and wavelet results, with five data issues found and fixed;
+\item EEG-YOLO, a formulation of EEG event detection as 2-D object detection on rendered EEG windows, evaluated with recording-wise 5-fold cross-validation on 5,456 recordings;
+\item an outside test on the TUH EEG Events corpus, and a study of three changes that improved results (hard negatives, outside training data, ensembling) and six that did not.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Benchmark.} NeuroAssist \cite{alqarni2024} converts each 2-second single-channel window into a continuous wavelet transform scalogram using one of four wavelets (Mexican Hat, Morlet, Gaus1, Gaus2). VGG16, GoogLeNet and EfficientNetB1 are trained on the scalogram images, and Decision Tree, Random Forest and SVM on wavelet statistics. The best reported model is VGG16 with Morlet at 0.792 test accuracy. The NMT corpus itself \cite{khan2022nmt} provides normal/abnormal labels for whole recordings.
+
+\textbf{AI for clinical EEG.} Beniczky \emph{et al.} \cite{beniczky2026} review AI models for clinical EEG. They describe spike detectors that reach expert level, including SpikeNet2, which used hard-negative mining to cut false positives from 52 to 9 per hour at 90\% sensitivity, and models such as SCORE-AI that interpret whole routine EEGs. They also note that visual reading has low inter-rater agreement and argue that detectors should be judged on whole recordings and validated on outside data.
+
+\textbf{Object detection beyond photographs.} YOLO \cite{redmon2016} predicts boxes and classes in a single network pass; we use the YOLOv8 implementation \cite{jocher2023}. YOHO \cite{venkatesh2022} adapts the YOLO idea to audio: instead of classifying every frame, it regresses the start and end of each sound event, which is the same view of events as segments in time that we take. Gilani \emph{et al.} \cite{gilani2017} showed that a Faster R-CNN detector finds tables in document images, an early case of object detection on structured, non-photographic images. Weighted boxes fusion \cite{solovyev2021} combines the boxes of several detectors.
+
+\textbf{EEG as images.} Fraiwan and Khasawneh \cite{fraiwan2024} draw sleep EEG as waveform images and detect sleep spindles with YOLOv4 and YOLOX, the closest prior work to ours. Abdullah \cite{abdullah2026} converts motor-imagery EEG into RGB images and classifies them with a YOLO11-based classifier; this uses a YOLO backbone for classification, not detection.
+
+\textbf{Outside data.} The Temple University Hospital EEG corpus \cite{obeid2016} is the largest public clinical EEG collection; we use its TUH EEG Events subset (TUEV), which labels spikes, generalized and periodic discharges, eye movements and artifacts.
+
+Compared with this work, NeuroAssist gives window labels on one dataset, YOHO finds events in time on 1-D audio, and the sleep-spindle detector \cite{fraiwan2024} finds one event type in sleep EEG on one dataset. Our extension gives a box per event over time and channels, for three event groups, with an outside test.
+
+\section{Method}
+\subsection{Reproduction of NeuroAssist}
+We ported the authors' notebooks to current libraries and ran the full pipeline in Python. Following their code, patients younger than six are excluded, which leaves 887 recordings (795 normal, 92 abnormal) split by subject. As in the authors' code, normal windows are band-pass filtered at 1--45~Hz and cleaned with ICA while abnormal windows come from the raw signal. Signals are cut into 2-second windows and transformed into $192\times192$ scalograms with each of the four wavelets, giving 1,786,258 images. The three classical models and three CNNs are trained for each wavelet, giving 24 results.
+
+Before training, we found and fixed five data issues: (i) recordings that start before midnight gave negative event times, so their events fell outside every window; (ii) annotation clocks did not line up with the EDF files; (iii) 55 recordings are stored at 100~Hz, so their ``2-second'' windows were 4~s long, and we resample them to 200~Hz; (iv) 37 events labelled ``sharp and delta slow wave'' are missing from the label map and crash the code, and we map them to slow waves as in the paper's Table~1; (v) events running past the end of a recording are clipped instead of dropped. After these fixes, our window counts per class are within 1--5\% of the paper's Table~2.
+
+\subsection{Extension: EEG-YOLO}
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/pipeline.jpg}
+\caption{EEG-YOLO pipeline. A recording is cut into 4-second windows, each window is drawn as a $640\times640$ image, and YOLOv8s draws one box per event (solid: model box with group and confidence; green dashed: annotation).}
+\label{fig:pipeline}
+\end{figure*}
+
+Fig.~\ref{fig:pipeline} shows the pipeline.
+
+\textbf{Data.} We use the corrected NMT release: NMT-Events plus the NMT-4K recordings, with duplicates removed, 5,456 recordings in total. Fine-grained event labels are grouped into three classes: \emph{Epileptiform} (spike, sharp wave, spike and wave, sharp and slow wave, polyspike; 76,284 boxes), \emph{Slowing} (delta, theta and delta-theta slow waves; 70,573 boxes) and \emph{Low Voltage} (25,533 boxes).
+
+\textbf{Rendering.} Each recording is resampled to 200~Hz and its 21 referential channels are z-scored per channel. The signal is cut into 4-second windows on a fixed grid, plus one extra window centred on any event that crosses a grid boundary. Each window is drawn as a $640\times640$ image with one trace per channel in a fixed order. Each annotated event becomes one box: its left and right edges are the event's start and end time, and its top and bottom edges span the annotated channels. All event windows and a deterministic 10\% sample of background windows are kept, giving 258,970 windows (114,142 with events).
+
+\textbf{Detector.} We fine-tune a COCO-pretrained YOLOv8s \cite{jocher2023} at $640\times640$ with batch size 32 for about 21 epochs per fold. Rotations and flips are disabled, because flipping a trace image reverses time or channel order; small translation (10\%), scaling (20\%), brightness jitter and mosaic augmentation are kept.
+
+\textbf{Splits.} Recordings are split into five folds stratified by their rarest class, so no recording, and no window of it, appears in both training and test data. For fold $k$, fold $k$ is the test set, fold $k{+}1$ the validation set and the rest the training set.
+
+\textbf{Improvements.} We tested each change as a separate run with its own data and model folders:
+\begin{enumerate}
+\item \emph{Hard negatives}, as in SpikeNet2 \cite{beniczky2026}: a model trained on annotated recordings only is run on unannotated windows from recordings that NMT readers marked normal; about 4,000 windows where it fires with confidence $\ge 0.25$ are added as empty training images.
+\item \emph{Outside training data}: TUEV \cite{obeid2016} recordings are rendered with exactly the same pipeline. Spikes and generalized discharges become Epileptiform boxes; eye movement, artifact and background windows become empty images; windows with periodic discharges are left out. The 2,129 windows of TUEV's training half are added three times each.
+\item \emph{Two-model ensemble}: the hard-negative model and the TUEV-trained model are run on the same window, and same-class boxes that overlap with IoU $\ge 0.55$ are averaged by weighted boxes fusion \cite{solovyev2021}. Its event and window confidence thresholds (0.13 and 0.03) are tuned on the other four folds only.
+\end{enumerate}
+
+\subsection{Evaluation}
+\textbf{Event F1.} A labelled event counts as found if a predicted box with confidence $\ge 0.15$ overlaps it in time with temporal IoU $\ge 0.30$, using one-to-one matching. Recall, precision and F1 are computed over all events on the test windows of annotated recordings; per-group scores require the predicted class to match.
+
+\textbf{Window F1.} A 4-second window is positive if it holds any labelled event and predicted positive if it holds any box with confidence $\ge 0.08$. We also report window sensitivity.
+
+\textbf{Outside test.} TUEV's evaluation half (80 recordings from patients not in its training half, 505 Epileptiform events) is never used for training or threshold tuning. Since TUEV labels no slowing or low-voltage events, we score Epileptiform events only.
+
+\textbf{Neurologist check.} A neurologist independently re-read 23 short NMT test clips (14 with an event, 9 without).
+
+\section{Experiments and Results}
+\subsection{Reproduction}
+Table~\ref{tab:repro} compares our test accuracy with the paper's Table~3 and Fig.~\ref{fig:repro} shows all 24 results. The target, Random Forest with Mexican Hat, reaches 0.787 accuracy and 0.766 macro F1 against the reported 0.732 and 0.667. The CNNs reproduce closely: they differ from the paper by 0.024 on average, with a mean signed difference of 0.000. VGG16 with Morlet is again the best model (0.831 against 0.792). The classical models score 0.041 higher than reported on average. As in the paper, Morlet is the weakest wavelet for the classical models. Unlike the paper, Random Forest is our best model on three of the four wavelets, so the claim that the CNNs outperform classical models is not reproduced.
+
+\begin{table}[t]
+\caption{Test accuracy, ours (paper's Table 3 in brackets).}
+\label{tab:repro}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & Mexican Hat & Morlet & Gaus1 & Gaus2 \\
+\midrule
+Decision Tree & 0.738 (0.720) & 0.603 (0.654) & 0.774 (0.726) & 0.736 (0.668) \\
+Random Forest & \textbf{0.787} (0.732) & 0.653 (0.632) & 0.801 (0.714) & 0.798 (0.716) \\
+SVM & 0.732 (0.708) & 0.658 (0.653) & 0.749 (0.704) & 0.762 (0.675) \\
+EfficientNetB1 & 0.722 (0.745) & 0.713 (0.684) & 0.731 (0.754) & 0.715 (0.750) \\
+GoogLeNet & 0.750 (0.778) & 0.812 (0.737) & 0.769 (0.780) & 0.758 (0.767) \\
+VGG16 & 0.735 (0.751) & 0.831 (0.792) & 0.751 (0.750) & 0.734 (0.730) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/repro_accuracy.png}
+\caption{Test accuracy of all 24 model and wavelet combinations: our reproduction (blue) against the paper's Table 3 (grey).}
+\label{fig:repro}
+\end{figure*}
+
+\subsection{EEG-YOLO on NMT}
+Table~\ref{tab:nmt} gives the NMT results, averaged over the five folds. Hard negatives gave the largest single gain (event F1 0.581 to 0.603, window F1 0.889 to 0.910) and raised event recall from 0.500 to 0.549. Adding TUEV to training kept the NMT scores (event F1 0.605, window F1 0.913) while, as shown below, making the model work on outside data. The two-model ensemble gave the best scores: event F1 0.616 and window F1 0.926, with event recall 0.587 and window sensitivity 0.960. Keeping every box from both models instead of averaging them gives the highest event recall, 0.613, at event F1 0.608. The fold-to-fold spread (Table~\ref{tab:nmt}) puts these gains in context. The hard-negative gain (0.022) is about as large as the baseline's spread (0.021) and much larger than the hard-negative model's own (0.005). The 0.002 difference between the hard-negative and TUEV-trained models is well within the spread, so we treat their NMT scores as equal. The ensemble's gain over the TUEV-trained model (0.011) is also within the spread (0.010--0.016), so it is a small improvement rather than a clear one.
+
+Per group, the ensemble reaches event F1 0.543 for Epileptiform, 0.516 for Slowing and 0.662 for Low Voltage. Slowing is the hardest group. The detection mAP50 of the best single model is $0.340\pm0.013$ over the five folds.
+
+\begin{table}[t]
+\caption{EEG-YOLO on the NMT test folds, mean $\pm$ standard deviation over the 5 folds. Rows 1--3 use event and window thresholds 0.15 and 0.08; the ensemble uses 0.13 and 0.03, tuned on the other four folds.}
+\label{tab:nmt}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{lccccc}
+\toprule
+ & \multicolumn{3}{c}{Event level} & \multicolumn{2}{c}{Window level} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}
+Model & Recall & Prec. & F1 & F1 & Sens. \\
+\midrule
+Baseline YOLOv8s & 0.500\,{\tiny$\pm$.048} & 0.698\,{\tiny$\pm$.037} & 0.581\,{\tiny$\pm$.021} & 0.889\,{\tiny$\pm$.031} & 0.849\,{\tiny$\pm$.058} \\
++ Hard negatives & 0.549\,{\tiny$\pm$.026} & 0.673\,{\tiny$\pm$.034} & 0.603\,{\tiny$\pm$.005} & 0.910\,{\tiny$\pm$.013} & 0.901\,{\tiny$\pm$.024} \\
++ TUEV training data & 0.561\,{\tiny$\pm$.038} & 0.660\,{\tiny$\pm$.017} & 0.605\,{\tiny$\pm$.016} & 0.913\,{\tiny$\pm$.018} & 0.913\,{\tiny$\pm$.037} \\
++ Ensemble & \textbf{0.587}\,{\tiny$\pm$.020} & 0.649\,{\tiny$\pm$.014} & \textbf{0.616}\,{\tiny$\pm$.010} & \textbf{0.926}\,{\tiny$\pm$.009} & \textbf{0.960}\,{\tiny$\pm$.016} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Outside test on TUEV}
+Without TUEV in training, the NMT models transfer poorly to US data (Table~\ref{tab:tuev}): on the 80 held-out TUEV recordings the baseline finds only 16.8\% of Epileptiform events (event F1 0.260) and the hard-negative model 11.8\% (event F1 0.196); hard negatives make the model more cautious, which lowers recall on unfamiliar data. Most of these events are generalized discharges, which are rare in NMT. Adding TUEV's training half raises Epileptiform recall to 0.556, event F1 to 0.590 and window F1 to 0.912, higher than the same model's Epileptiform window F1 on NMT (0.813). The five fold models also agree more closely (event F1 standard deviation 0.011 against 0.092). The ensemble, whose thresholds are tuned on NMT only, does not help here (event F1 0.559): its other member, the hard-negative model, has not learned TUEV's generalized discharges, so averaging with it lowers recall. For outside data the TUEV-trained model alone is the best choice.
+
+\begin{table}[t]
+\caption{Epileptiform events on 80 held-out TUEV recordings (505 events), mean of the 5 fold models ($\pm$ standard deviation for F1). The ensemble uses its NMT-tuned thresholds (0.13/0.03); the other rows use 0.15/0.08.}
+\label{tab:tuev}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\begin{tabular}{lcccc}
+\toprule
+Model & Recall & Prec. & Event F1 & Window F1 \\
+\midrule
+Baseline YOLOv8s & 0.168 & 0.778 & 0.260\,{\tiny$\pm$.151} & 0.461\,{\tiny$\pm$.206} \\
++ Hard negatives & 0.118 & 0.749 & 0.196\,{\tiny$\pm$.092} & 0.437\,{\tiny$\pm$.134} \\
++ TUEV training data & \textbf{0.556} & 0.633 & \textbf{0.590}\,{\tiny$\pm$.011} & \textbf{0.912}\,{\tiny$\pm$.013} \\
++ Ensemble & 0.465 & 0.702 & 0.559\,{\tiny$\pm$.027} & \textbf{0.913}\,{\tiny$\pm$.011} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Neurologist check and examples}
+On the 23 clips re-read by the neurologist, the hard-negative model found 11 of the 14 events the neurologist marked, while the original annotations contained only 8 of them; the baseline found 7 and the TUEV-trained model 8. Several events found by the neurologist were missing from the original labels, so the labels we score against are incomplete and our measured precision is likely too low. Fig.~\ref{fig:examples} shows three held-out NMT windows, including one where three of four labelled events are missed.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/examples.jpg}
+\caption{Held-out NMT test windows (green dashed: annotation; solid: model box with group and confidence). (a) A spike, found. (b) Four events, all boxed, one with the wrong group. (c) Four slowing events: one found, three missed, plus one box with no label.}
+\label{fig:examples}
+\end{figure*}
+
+\subsection{Changes that did not help}
+Each of these was run as a separate experiment and compared with the same test folds: removing ``normal'' training windows taken from abnormal recordings (event F1 0.602 against 0.603); drawing windows at absolute instead of per-channel-normalised amplitude (event F1 0.602, with more false boxes); training on 60~Hz notch-filtered TUEV images (NMT event F1 0.599 against 0.605); joining boxes across neighbouring windows (event F1 0.48--0.51); a separate threshold per group (no gain over one threshold); and splitting Slowing into focal and diffuse classes (event F1 0.599 against 0.605, with recall falling from 0.561 to 0.541).
+
+\section{Discussion and Conclusion}
+\textbf{Why the reproduction differs.} Our classical models score higher than reported. Likely reasons, not tested separately, are the corrected event timings, which give cleaner labels and 3--5\% more abnormal windows; small split differences (17 recordings differ from the authors' split, and with about 17 abnormal test patients one recording changes accuracy noticeably); the resampled 100~Hz recordings; and single runs with newer library versions, where CNN results vary by about $\pm$0.02--0.03 between runs.
+
+\textbf{Comparing the reproduction and the extension.} The two parts cannot be compared on one number. NeuroAssist scores 3-class accuracy per 2-second, single-channel window on 887 recordings, while EEG-YOLO scores events and 4-second multi-channel windows on 5,456 recordings with different class groups. We therefore report the paper's metric for the reproduction and event and window F1 for the extension, and compare the extension's variants with each other on identical test folds. What the extension adds is the output itself: an event box with start, end and channels, and a tested ability to transfer to another hospital once a small amount of its data is used for training.
+
+\textbf{Key findings.}
+\begin{enumerate}
+\item \emph{NeuroAssist reproduces.} The target result is matched and exceeded (0.787 against 0.732 accuracy), the CNNs match the paper to within 0.024 on average, and VGG16 with Morlet is again the best model. One claim does not hold in our runs: Random Forest, not a CNN, is best on three of four wavelets.
+\item \emph{An object detector can find EEG events.} A standard YOLOv8s, with no change to its architecture, gives each event's start, end and channels and reaches event F1 0.616, window F1 0.926 and window sensitivity 0.960 on held-out recordings.
+\item \emph{Hard negatives matter most.} Adding about 4,000 windows where the model wrongly fired on normal recordings gave the largest single gain (event F1 +0.022, recall +0.049), in line with the hard-negative mining used by SpikeNet2 \cite{beniczky2026}.
+\item \emph{A little outside data fixes transfer.} Only 2,129 TUEV windows raised Epileptiform event F1 on unseen US patients from 0.26 to 0.59 and window F1 from 0.46 to 0.91, without lowering NMT scores.
+\item \emph{Ensembling helps a little on the home dataset.} Averaging two models gave the best NMT scores (a small gain, within the fold spread), and keeping all boxes from both gave the highest recall (0.613).
+\item \emph{The model finds events the labels miss.} On neurologist-read clips the model found more of the true events (11 of 14) than the original labels contained (8 of 14), so part of what we count as false boxes are real events.
+\item \emph{Event groups differ in difficulty.} Low Voltage is easiest (event F1 0.662) and Slowing hardest (0.516); simple post-processing (joining boxes, per-group thresholds) and splitting classes did not help, so further gains need better data or labels rather than tuning.
+\end{enumerate}
+
+\textbf{Limitations.} About 41\% of labelled NMT events are still missed, and Epileptiform--Slowing confusion is the main error. Favouring recall raises false boxes on normal recordings, from 38 to about 90 per hour; we accept this because a neurologist reviews every box and a missed event is worse, but it must be reduced before clinical use. The labels are incomplete, the neurologist check covers only 23 clips, the outside test covers Epileptiform events only, and each configuration is a single training seed per fold.
+
+\textbf{Next steps.} Detecting the fine-grained event types separately instead of three groups (for example spike and wave, sharp wave, delta and theta slowing), merging only the types with too few examples; self-labelling with high-confidence boxes in unlabelled parts of abnormal recordings; and more neurologist-read clips.
+
+\textbf{Conclusion.} Our research question was whether one object detector can find each EEG event, with its start, end and channels, and still work on data from a hospital it never saw. The answer is a qualified yes. On 5,456 NMT recordings, EEG-YOLO finds 59\% of labelled events with their time and channel extent, at event F1 0.616 and window F1 0.926. Trained on NMT alone it does not transfer to the US data (Epileptiform event F1 0.26), but adding the outside corpus's training half raises this to 0.59 on held-out patients without lowering NMT scores. Along the way we reproduced NeuroAssist's main result, 0.787 accuracy against the reported 0.732.
+
+\textbf{Data availability.} NMT-Events and NMT-4K are publicly available from the NUST Deep Learning Lab (\url{https://dll.seecs.nust.edu.pk/downloads/}). TUEV is available free of charge from the Neural Engineering Data Consortium at Temple University after an access request. No new patient data was collected.
+
+\textbf{Code.} Reproduction: \url{https://github.com/Zimal2/neuroassist-noise-robustness}. EEG-YOLO: \url{https://github.com/Zimal2/neuroassist-noise-robustness/tree/main/eeg-yolo}.
+
+\section*{Use of AI tools}
+Claude (Anthropic), used through Claude Code, helped with writing and debugging the Python code, running and organising the experiments, making figures and slides, and drafting and editing this paper. The research question, design choices and analysis are our own, and every number comes from our own code and logs.
+
+\begin{thebibliography}{99}
+
+\bibitem{alqarni2024}
+M.~A. Alqarni, H.~Masood, A.~J. Qureshi, M.~Alvi, H.~Arbab, H.~A. Khan, A.~M. Kamboh, S.~Shafait, and F.~Shafait, ``NeuroAssist: Open-source automatic event detection in scalp EEG,'' \emph{IEEE Access}, vol.~12, 2024, doi: 10.1109/ACCESS.2024.3492673.
+
+\bibitem{khan2022nmt}
+H.~A. Khan, R.~Ul~Ain, A.~M. Kamboh, H.~T. Butt, S.~Shafait, W.~Alamgir, D.~Stricker, and F.~Shafait, ``The NMT scalp EEG dataset: An open-source annotated dataset of healthy and pathological EEG recordings for predictive modeling,'' \emph{Frontiers in Neuroscience}, vol.~15, Art. no.~755817, 2022.
+
+\bibitem{beniczky2026}
+S.~Beniczky, B.~Frauscher, F.~A. Nascimento, S.~Sivathamboo, C.~A. Rojas, M.~R. Sperling, S.~Lhatoo, P.~Ryvlin, and L.~Kuhlmann, ``Artificial intelligence models for automated and semiautomated analysis and interpretation of clinical electroencephalography,'' \emph{Lancet Digital Health}, vol.~8, Art. no.~101023, 2026.
+
+\bibitem{redmon2016}
+J.~Redmon, S.~Divvala, R.~Girshick, and A.~Farhadi, ``You only look once: Unified, real-time object detection,'' in \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)}, 2016, pp.~779--788.
+
+\bibitem{venkatesh2022}
+S.~Venkatesh, D.~Moffat, and E.~R. Miranda, ``You only hear once: A YOLO-like algorithm for audio segmentation and sound event detection,'' \emph{Applied Sciences}, vol.~12, no.~7, Art. no.~3293, 2022, doi: 10.3390/app12073293.
+
+\bibitem{gilani2017}
+A.~Gilani, S.~R. Qasim, I.~Malik, and F.~Shafait, ``Table detection using deep learning,'' in \emph{Proc. 14th IAPR Int. Conf. Document Analysis and Recognition (ICDAR)}, 2017, pp.~771--776, doi: 10.1109/ICDAR.2017.131.
+
+\bibitem{fraiwan2024}
+M.~Fraiwan and N.~Khasawneh, ``Visual identification of sleep spindles in EEG waveform images using deep learning object detection (YOLOv4 vs YOLOX),'' \emph{Cluster Computing}, vol.~27, pp.~13607--13620, 2024, doi: 10.1007/s10586-024-04630-0.
+
+\bibitem{abdullah2026}
+A.~A. Abdullah, ``Transforming EEG signals into images for motor imagery classification using a YOLO11-based model,'' \emph{Engineering, Technology \& Applied Science Research}, vol.~16, no.~3, pp.~36753--36761, 2026.
+
+\bibitem{jocher2023}
+G.~Jocher, A.~Chaurasia, and J.~Qiu, ``Ultralytics YOLOv8,'' 2023. [Online]. Available: \url{https://github.com/ultralytics/ultralytics}
+
+\bibitem{solovyev2021}
+R.~Solovyev, W.~Wang, and T.~Gabruseva, ``Weighted boxes fusion: Ensembling boxes from different object detection models,'' \emph{Image and Vision Computing}, vol.~107, Art. no.~104117, 2021.
+
+\bibitem{obeid2016}
+I.~Obeid and J.~Picone, ``The Temple University Hospital EEG data corpus,'' \emph{Frontiers in Neuroscience}, vol.~10, Art. no.~196, 2016.
+
+\end{thebibliography}
+
+\end{document}
