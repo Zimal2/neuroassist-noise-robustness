@@ -88,7 +88,7 @@ Fig.~\ref{fig:pipeline} shows the pipeline.
 
 \textbf{Outside test.} TUEV's evaluation half (80 recordings from patients not in its training half, 505 Epileptiform events) is never used for training or threshold tuning. Since TUEV labels no slowing or low-voltage events, we score Epileptiform events only.
 
-\textbf{Neurologist check.} A neurologist independently re-read 23 short NMT test clips (14 with an event, 9 without).
+\textbf{Neurologist check.} A neurologist independently re-read 23 short NMT test clips (14 with an event, 9 without), without seeing the original labels or the model's boxes. The clips come from NMT test recordings and were chosen on purpose, mostly where the model and the original labels disagree, and include deliberate repeats; the counts therefore show that the labels miss events, but are not an unbiased estimate of model accuracy.
 
 \section{Experiments and Results}
 \subsection{Reproduction}
