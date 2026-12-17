@@ -94,4 +94,10 @@ Authors' reference implementation: <https://github.com/dll-ncai/Localization-of-
 
 ## Python skills profile
 
-[link to be added]
+Kaggle target: 2 public notebooks with clear write-ups (sources also in [kaggle/](kaggle/)).
+
+1. [Kaggle notebook 1](https://www.kaggle.com/code/zimalf446/notebook2b6dc7595d)
+2. [Kaggle notebook 2](https://www.kaggle.com/code/zimalf446/notebookff9d298215)
+
+- **EEG wavelet scalograms (NeuroAssist method):** CWT with 4 wavelets plus a Random Forest on PhysioNet EEG, eyes open vs closed.
+- **EEG-YOLO blink detection:** EEG drawn as images, YOLOv8n boxes for eye blinks, scored with event F1.
