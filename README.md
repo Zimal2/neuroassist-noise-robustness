@@ -7,7 +7,7 @@ Python Capstone (Track A): reproduce and extend
 
 - **Reproduce:** Table 3, Random Forest + Mexican Hat wavelet (accuracy 0.732, macro F1 0.667)
 - **Extend:** EEG-YOLO, detecting each EEG event as a box in time × channels with YOLOv8s, tested on outside data (TUEV). Code and results: **[eeg-yolo/](eeg-yolo/)**
-- **Paper:** [paper/](paper/) (IEEE LaTeX source `main.tex` with figures, plus a Word copy `EEG-YOLO_paper.docx`)
+- **Paper:** [paper/](paper/) (IEEE LaTeX source `main.tex` with figures)
 - **Proposal:** [PROPOSAL.md](PROPOSAL.md) (original plan, plus a December update on the change of extension)
 
 ## Status
